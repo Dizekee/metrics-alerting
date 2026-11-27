@@ -31,10 +31,6 @@ func (lr *loggingResponseWriter) WriteHeader(code int) {
 }
 
 func (h *Handler) UpdateMetric(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	ct := r.Header.Get("Content-type")
 	if ct != "" && !strings.HasPrefix(ct, "text/plain") {
 		http.Error(w, "Content-Type must be text/plain", http.StatusUnsupportedMediaType)
