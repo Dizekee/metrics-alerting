@@ -124,4 +124,5 @@ func (a *Agent) Report() {
 			log.Printf("send counter %s: %v", n, err)
 		}
 	}
+	a.storage.Reset()
 }

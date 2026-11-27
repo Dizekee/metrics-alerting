@@ -48,3 +48,10 @@ func (s *MemStorage) Snapshot() (map[string]float64, map[string]int64) {
 	}
 	return gauges, counter
 }
+
+func (s *MemStorage) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.counters)
+	clear(s.gauges)
+}
