@@ -6,11 +6,19 @@ import (
 	models "github.com/Dizekee/metrics-alerting.git/internal/model"
 )
 
-type Service struct {
-	storage models.Storage
+type Storage interface {
+	SetGauge(name string, value float64)
+	AddCounter(name string, value int64)
+	GetCounter(name string) (int64, bool)
+	GetGauge(name string) (float64, bool)
+	Snapshot() (map[string]float64, map[string]int64)
 }
 
-func NewService(storage models.Storage) *Service {
+type Service struct {
+	storage Storage
+}
+
+func NewService(storage Storage) *Service {
     return &Service{ storage: storage }
 }
 

@@ -3,7 +3,7 @@ package handler
 import (
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -12,11 +12,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-type Handler struct {
-	service *service.Service
+type MetricService interface {
+    UpdateMetric(metricType, metricName, metricValue string) error
+    GetMetric(metricType, metricName string) (string, error)
+    GetAllMetrics() (map[string]float64, map[string]int64)
 }
 
-func NewHandler(service *service.Service) *Handler {
+type Handler struct {
+	service MetricService
+}
+
+func NewHandler(service MetricService) *Handler {
 	return &Handler{service: service}
 }
 
@@ -91,7 +97,20 @@ func LoggingMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(lr, r)
 
-		log.Printf("HTTP %s %s | Status: %d | Duration: %v", r.Method, r.URL.Path, lr.statusCode, time.Since(start))
+		level := slog.LevelInfo
+
+		switch {
+		case lr.statusCode >= 500:
+			level = slog.LevelError
+		case lr.statusCode >= 400:
+			level = slog.LevelDebug
+		}
+		
+		if lr.statusCode >= 400 {
+
+		}
+
+		slog.Log(r.Context(), level, "HTTP request", "method", r.Method, "path", r.URL.Path, "statuscode", lr.statusCode, "duration", time.Since(start))
 	})
 }
 
