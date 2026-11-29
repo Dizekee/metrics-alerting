@@ -103,7 +103,7 @@ func TestUpdateMetric(t *testing.T) {
             contentType: "text/plain",
             want: want{
                 code:     http.StatusNotFound,
-                response: "404 page not found\n",
+                response: "metric name is required\n",
             },
         },
     }
