@@ -7,11 +7,13 @@ import (
 	"github.com/Dizekee/metrics-alerting.git/internal/config"
 	"github.com/Dizekee/metrics-alerting.git/internal/handler"
 	models "github.com/Dizekee/metrics-alerting.git/internal/model"
+	"github.com/Dizekee/metrics-alerting.git/internal/service"
 	"github.com/go-chi/chi/v5"
 )
 
 func main() {
-	s := models.NewMemStorage()
+	m := models.NewMemStorage()
+	s := service.NewService(m)
 	h := handler.NewHandler(s)
 
 	r := chi.NewRouter()
