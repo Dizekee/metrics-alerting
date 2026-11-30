@@ -113,7 +113,7 @@ func (a *Agent) Poll() {
 }
 
 func (a *Agent) Report() {
-	gauges, counter := a.storage.Snapshot()
+	gauges, counter := a.storage.SnapshotAndReset()
 	for n, v := range gauges {
 		if err := a.sender.SendGauge(n, v); err != nil {
 			log.Printf("send gauge %s: %v", n, err)
@@ -124,5 +124,4 @@ func (a *Agent) Report() {
 			log.Printf("send counter %s: %v", n, err)
 		}
 	}
-	a.storage.Reset()
 }

@@ -14,7 +14,7 @@ func main() {
 
 	agent := agent.NewAgent(config)
 
-	go agent.Run()
+	agent.Run()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

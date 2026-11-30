@@ -46,7 +46,7 @@ func TestAgent_Poll(t *testing.T) {
 			a.Poll()
 			a.Poll()
 
-			gauges, counters := a.storage.Snapshot()
+			gauges, counters := a.storage.SnapshotAndReset()
 
 			pollCount, ok := counters["PollCount"]
 			if !ok {

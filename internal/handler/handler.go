@@ -105,10 +105,6 @@ func LoggingMiddleware(next http.Handler) http.Handler {
 		case lr.statusCode >= 400:
 			level = slog.LevelDebug
 		}
-		
-		if lr.statusCode >= 400 {
-
-		}
 
 		slog.Log(r.Context(), level, "HTTP request", "method", r.Method, "path", r.URL.Path, "statuscode", lr.statusCode, "duration", time.Since(start))
 	})
