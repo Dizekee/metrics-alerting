@@ -1,4 +1,4 @@
-name: go vet test
+name: autotests
 
 on:
   pull_request:
@@ -6,7 +6,11 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
+<<<<<<< HEAD
   statictest:
     runs-on: ubuntu-latest
     container: golang:1.26
@@ -31,3 +35,7 @@ jobs:
       - name: Run statictest
         run: |
           go vet -vettool=$(which statictest) ./...
+=======
+  autotests:
+    uses: practicum-go-resources/workflows/.github/workflows/statictest.yaml@v1
+>>>>>>> 77a1179 (fix: fix tests)
