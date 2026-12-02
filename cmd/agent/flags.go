@@ -2,6 +2,8 @@ package main
 
 import (
 	"flag"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +22,20 @@ func parseFlags() agent.AgentConfig {
 	flag.IntVar(&reportSec, "r", 10, "report interval")
 
 	flag.Parse()
+
+	if envUrlAddr := os.Getenv("ADDRESS"); envUrlAddr != "" {
+		urlAddr = envUrlAddr
+	}
+	if envPoolSec := os.Getenv("REPORT_INTERVAL"); envPoolSec != "" {
+		if envPoolSecInt, err := strconv.Atoi(envPoolSec); err == nil {
+			pollSec = envPoolSecInt
+		}
+	}
+	if envreportSec := os.Getenv("POLL_INTERVAL"); envreportSec != "" {
+		if envReportSecInt, err := strconv.Atoi(envreportSec); err == nil {
+			pollSec = envReportSecInt
+		}
+	}
 
 	if !strings.HasPrefix(urlAddr, "http://") &&
 		!strings.HasPrefix(urlAddr, "https://") {
