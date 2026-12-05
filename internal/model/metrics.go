@@ -20,14 +20,6 @@ type Metrics struct {
 	Hash  string   `json:"hash,omitempty"`
 }
 
-type Storage interface {
-	SetGauge(name string, value float64)
-	AddCounter(name string, value int64)
-	GetCounter(name string) (int64, bool)
-	GetGauge(name string) (float64, bool)
-	Snapshot() (map[string]float64, map[string]int64)
-}
-
 type MemStorage struct {
 	mu       sync.RWMutex
 	counters map[string]int64
@@ -54,17 +46,17 @@ func (s *MemStorage) SetGauge(name string, value float64) {
 }
 
 func (s *MemStorage) GetCounter(name string) (int64, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	value, err := s.counters[name]
-	return value, err
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	value, ok := s.counters[name]
+	return value, ok
 }
 
 func (s *MemStorage) GetGauge(name string) (float64, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	value, err := s.gauges[name]
-	return value, err
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	value, ok := s.gauges[name]
+	return value, ok
 }
 
 func (s *MemStorage) Snapshot() (map[string]float64, map[string]int64) {

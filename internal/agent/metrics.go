@@ -33,9 +33,9 @@ func (s *MemStorage) SetGauge(name string, value float64) {
 	s.gauges[name] = value
 }
 
-func (s *MemStorage) Snapshot() (map[string]float64, map[string]int64) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *MemStorage) SnapshotAndReset() (map[string]float64, map[string]int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	gauges := make(map[string]float64, len(s.gauges))
 	for n, v := range s.gauges {
@@ -46,5 +46,6 @@ func (s *MemStorage) Snapshot() (map[string]float64, map[string]int64) {
 	for n, v := range s.counters {
 		counter[n] = v
 	}
+	clear(s.counters)
 	return gauges, counter
 }

@@ -1,37 +1,43 @@
 package main
 
 import (
-	"fmt"
+	"log"
 	"net/http"
 
+	"github.com/Dizekee/metrics-alerting.git/internal/config"
 	"github.com/Dizekee/metrics-alerting.git/internal/handler"
+	"github.com/Dizekee/metrics-alerting.git/internal/logger"
 	models "github.com/Dizekee/metrics-alerting.git/internal/model"
+	"github.com/Dizekee/metrics-alerting.git/internal/service"
 	"github.com/go-chi/chi/v5"
+	"go.uber.org/zap"
 )
 
 func main() {
-	s := models.NewMemStorage()
+	cfg := config.ParseFlags()
+	
+	m := models.NewMemStorage()
+	s := service.NewService(m)
 	h := handler.NewHandler(s)
 
 	r := chi.NewRouter()
-
-	r.Use(handler.LoggingMiddleware)
 
 	r.Post("/update/{type}/{name}/{value}", h.UpdateMetric)
 	r.Get("/value/{type}/{name}", h.GetMetric)
 	r.Get("/", h.GetAllMetrics)
 	r.Post("/", webhook)
 
-	parseFlags()
-
-	if err := run(); err != nil {
-		panic(err)
+	if err := run(cfg); err != nil {
+		log.Fatal(err)
 	}
 }
 
-func run() error {
-	fmt.Println("Running server on", flagRunAddr)
-	return http.ListenAndServe(flagRunAddr, http.HandlerFunc(webhook))
+func run(cfg config.ServerConfig) error {
+	if err := logger.Initialize(cfg.LogLevel); err != nil {
+		log.Fatal(err)
+	}
+	logger.Log.Info("Running server", zap.String("address", cfg.RunAddr))
+	return http.ListenAndServe(cfg.RunAddr, logger.RequestLogger(webhook))
 }
 
 func webhook(w http.ResponseWriter, r *http.Request) {

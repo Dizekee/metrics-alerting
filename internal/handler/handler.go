@@ -1,23 +1,27 @@
 package handler
 
 import (
+	"errors"
 	"fmt"
-	"log"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
-	models "github.com/Dizekee/metrics-alerting.git/internal/model"
+	"github.com/Dizekee/metrics-alerting.git/internal/service"
 	"github.com/go-chi/chi/v5"
 )
 
-type Handler struct {
-	storage models.Storage
+type MetricService interface {
+    UpdateMetric(metricType, metricName, metricValue string) error
+    GetMetric(metricType, metricName string) (string, error)
+    GetAllMetrics() (map[string]float64, map[string]int64)
 }
 
-func NewHandler(storage models.Storage) *Handler {
-	return &Handler{storage: storage}
+type Handler struct {
+	service MetricService
+}
+
+func NewHandler(service MetricService) *Handler {
+	return &Handler{service: service}
 }
 
 type loggingResponseWriter struct {
@@ -31,10 +35,6 @@ func (lr *loggingResponseWriter) WriteHeader(code int) {
 }
 
 func (h *Handler) UpdateMetric(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
 	ct := r.Header.Get("Content-type")
 	if ct != "" && !strings.HasPrefix(ct, "text/plain") {
 		http.Error(w, "Content-Type must be text/plain", http.StatusUnsupportedMediaType)
@@ -45,28 +45,8 @@ func (h *Handler) UpdateMetric(w http.ResponseWriter, r *http.Request) {
 	metricName := chi.URLParam(r, "name")
 	metricValue := chi.URLParam(r, "value")
 
-	if metricName == "" {
-		http.Error(w, "metric name is required", http.StatusNotFound)
-		return
-	}
-
-	switch metricType {
-	case models.Counter:
-		value, err := strconv.ParseInt(metricValue, 10, 64)
-		if err != nil {
-			http.Error(w, "invalid counter type", http.StatusBadRequest)
-			return
-		}
-		h.storage.AddCounter(metricName, value)
-	case models.Gauge:
-		value, err := strconv.ParseFloat(metricValue, 64)
-		if err != nil {
-			http.Error(w, "invalid counter type", http.StatusBadRequest)
-			return
-		}
-		h.storage.SetGauge(metricName, value)
-	default:
-		http.Error(w, "uncnow metric type", http.StatusBadRequest)
+	if err := h.service.UpdateMetric(metricType, metricName, metricValue); err != nil {
+		writeError(w, err)
 		return
 	}
 
@@ -77,31 +57,10 @@ func (h *Handler) GetMetric(w http.ResponseWriter, r *http.Request) {
 	metricType := chi.URLParam(r, "type")
 	metricName := chi.URLParam(r, "name")
 
-	var (
-		valueStr string
-		found    bool
-	)
-
-	switch metricType {
-	case models.Counter:
-		var value int64
-		value, found = h.storage.GetCounter(metricName)
-		if found {
-			valueStr = strconv.FormatInt(value, 10)
-		}
-	case models.Gauge:
-		var value float64
-		value, found = h.storage.GetGauge(metricName)
-		if found {
-			valueStr = strconv.FormatFloat(value, 'f', -1, 64)
-		}
-	default:
-		http.Error(w, "unknow metric type", http.StatusBadRequest)
-		return
-	}
-
-	if !found {
-		http.Error(w, "metric not found", http.StatusNotFound)
+	valueStr, err := h.service.GetMetric(metricType, metricName)
+	
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 
@@ -113,7 +72,7 @@ func (h *Handler) GetMetric(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetAllMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
-	gauges, counters := h.storage.Snapshot()
+	gauges, counters := h.service.GetAllMetrics()
 
 	_, _ = w.Write([]byte("<html><body><h1></h1><ul>"))
 
@@ -128,14 +87,21 @@ func (h *Handler) GetAllMetrics(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("</ul></body></html>"))
 }
 
-func LoggingMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
+func writeError(w http.ResponseWriter, err error) {
+    switch {
+    case errors.Is(err, service.ErrEmptyMetricName):
+        http.Error(w, err.Error(), http.StatusNotFound)
 
-		lr := &loggingResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+    case errors.Is(err, service.ErrInvalidMetricType):
+        http.Error(w, err.Error(), http.StatusBadRequest)
 
-		next.ServeHTTP(lr, r)
+    case errors.Is(err, service.ErrInvalidMetricValue):
+        http.Error(w, err.Error(), http.StatusBadRequest)
 
-		log.Printf("HTTP %s %s | Status: %d | Duration: %v", r.Method, r.URL.Path, lr.statusCode, time.Since(start))
-	})
+    case errors.Is(err, service.ErrMetricNotFound):
+        http.Error(w, err.Error(), http.StatusNotFound)
+
+    default:
+        http.Error(w, "internal server error", http.StatusInternalServerError)
+    }
 }

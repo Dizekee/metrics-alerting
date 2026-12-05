@@ -18,12 +18,12 @@ type Agent struct {
 	wg             sync.WaitGroup
 }
 
-func NewAgent(serverURL string, pollInterval, reportInterval time.Duration) *Agent {
+func NewAgent(config AgentConfig) *Agent {
 	return &Agent{
 		storage:        NewMemStorage(),
-		sender:         NewSender(serverURL, &http.Client{}),
-		pollInterval:   pollInterval,
-		reportInterval: reportInterval,
+		sender:         NewSender(config.Sender.URLAddr, &http.Client{}),
+		reportInterval: config.Sender.ReportInterval,
+		pollInterval:   config.Poller.PollInterval,
 		stop:           make(chan struct{}),
 	}
 }
@@ -31,9 +31,12 @@ func NewAgent(serverURL string, pollInterval, reportInterval time.Duration) *Age
 func (a *Agent) Run() {
 	a.wg.Add(2)
 
+	a.Poll()
+	a.Report()
+
 	go func() {
 		defer a.wg.Done()
-		a.poolLoop()
+		a.pollLoop()
 	}()
 	go func() {
 		defer a.wg.Done()
@@ -46,7 +49,7 @@ func (a *Agent) Stop() {
 	a.wg.Wait()
 }
 
-func (a *Agent) poolLoop() {
+func (a *Agent) pollLoop() {
 	tim := time.NewTicker(a.pollInterval)
 	defer tim.Stop()
 	for {
@@ -110,15 +113,15 @@ func (a *Agent) Poll() {
 }
 
 func (a *Agent) Report() {
-	gauges, counter := a.storage.Snapshot()
+	gauges, counter := a.storage.SnapshotAndReset()
 	for n, v := range gauges {
 		if err := a.sender.SendGauge(n, v); err != nil {
-			log.Printf("send gauge %s: %v", n, v)
+			log.Printf("send gauge %s: %v", n, err)
 		}
 	}
 	for n, v := range counter {
 		if err := a.sender.SendCounter(n, v); err != nil {
-			log.Printf("send counter %s: %v", n, v)
+			log.Printf("send counter %s: %v", n, err)
 		}
 	}
 }
