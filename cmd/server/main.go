@@ -15,7 +15,7 @@ import (
 
 func main() {
 	cfg := config.ParseFlags()
-	
+
 	m := models.NewMemStorage()
 	s := service.NewService(m)
 	h := handler.NewHandler(s)
@@ -27,17 +27,17 @@ func main() {
 	r.Get("/", h.GetAllMetrics)
 	r.Post("/", webhook)
 
-	if err := run(cfg); err != nil {
+	if err := run(r, cfg); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(cfg config.ServerConfig) error {
+func run(r http.Handler, cfg config.ServerConfig) error {
 	if err := logger.Initialize(cfg.LogLevel); err != nil {
 		log.Fatal(err)
 	}
 	logger.Log.Info("Running server", zap.String("address", cfg.RunAddr))
-	return http.ListenAndServe(cfg.RunAddr, logger.RequestLogger(webhook))
+	return http.ListenAndServe(cfg.RunAddr, logger.RequestLogger(r))
 }
 
 func webhook(w http.ResponseWriter, r *http.Request) {
