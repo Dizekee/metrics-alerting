@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	models "github.com/Dizekee/metrics-alerting.git/internal/model"
+	"github.com/Dizekee/metrics-alerting.git/internal/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,35 +18,35 @@ func TestUpdateMetric(t *testing.T) {
     }{
         {
             name:        "valid counter",
-            metricType:  models.Counter,
+            metricType:  storage.Counter,
             metricName:  "PollCount",
             metricValue: "100",
             wantErr:     nil,
         },
         {
             name:        "valid gauge",
-            metricType:  models.Gauge,
+            metricType:  storage.Gauge,
             metricName:  "Alloc",
             metricValue: "3.14",
             wantErr:     nil,
         },
         {
             name:        "empty metric name",
-            metricType:  models.Counter,
+            metricType:  storage.Counter,
             metricName:  "",
             metricValue: "100",
             wantErr:     ErrEmptyMetricName,
         },
         {
             name:        "invalid counter value",
-            metricType:  models.Counter,
+            metricType:  storage.Counter,
             metricName:  "PollCount",
             metricValue: "abc",
             wantErr:     ErrInvalidMetricValue,
         },
         {
             name:        "invalid gauge value",
-            metricType:  models.Gauge,
+            metricType:  storage.Gauge,
             metricName:  "Alloc",
             metricValue: "abc",
             wantErr:     ErrInvalidMetricValue,
@@ -60,14 +60,14 @@ func TestUpdateMetric(t *testing.T) {
         },
         {
             name:        "empty metric value",
-            metricType:  models.Counter,
+            metricType:  storage.Counter,
             metricName:  "PollCount",
             metricValue: "",
             wantErr:     ErrInvalidMetricValue,
         },
         {
             name:        "float counter value",
-            metricType:  models.Counter,
+            metricType:  storage.Counter,
             metricName:  "PollCount",
             metricValue: "3.14",
             wantErr:     ErrInvalidMetricValue,
@@ -76,8 +76,8 @@ func TestUpdateMetric(t *testing.T) {
 
     for _, test := range tests {
         t.Run(test.name, func(t *testing.T) {
-            storage := models.NewMemStorage()
-            s := NewService(storage)
+            st := storage.NewMemStorage()
+            s := NewService(st)
 
             err := s.UpdateMetric(
                 test.metricType,
@@ -88,7 +88,7 @@ func TestUpdateMetric(t *testing.T) {
             if test.wantErr != nil {
                 require.ErrorIs(t, err, test.wantErr)
 
-                gauges, counters := storage.Snapshot()
+                gauges, counters := st.Snapshot()
                 assert.Empty(t, gauges)
                 assert.Empty(t, counters)
                 return
@@ -97,14 +97,14 @@ func TestUpdateMetric(t *testing.T) {
             require.NoError(t, err)
 
             switch test.metricType {
-            case models.Counter:
-                value, found := storage.GetCounter(test.metricName)
+            case storage.Counter:
+                value, found := st.GetCounter(test.metricName)
 
                 require.True(t, found)
                 assert.Equal(t, int64(100), value)
 
-            case models.Gauge:
-                value, found := storage.GetGauge(test.metricName)
+            case storage.Gauge:
+                value, found := st.GetGauge(test.metricName)
 
                 require.True(t, found)
                 assert.Equal(t, float64(3.14), value)
@@ -114,38 +114,38 @@ func TestUpdateMetric(t *testing.T) {
 }
 
 func TestUpdateCounter(t *testing.T) {
-    storage := models.NewMemStorage()
-    s := NewService(storage)
+    st := storage.NewMemStorage()
+    s := NewService(st)
 
-    err := s.UpdateMetric(models.Counter, "PollCount", "10")
+    err := s.UpdateMetric(storage.Counter, "PollCount", "10")
     require.NoError(t, err)
 
-    err = s.UpdateMetric(models.Counter, "PollCount", "20")
+    err = s.UpdateMetric(storage.Counter, "PollCount", "20")
     require.NoError(t, err)
 
-    err = s.UpdateMetric(models.Counter, "PollCount", "30")
+    err = s.UpdateMetric(storage.Counter, "PollCount", "30")
     require.NoError(t, err)
 
-    value, found := storage.GetCounter("PollCount")
+    value, found := st.GetCounter("PollCount")
 
     require.True(t, found)
     assert.Equal(t, int64(60), value)
 }
 
 func TestUpdateGauge(t *testing.T) {
-    storage := models.NewMemStorage()
-    s := NewService(storage)
+    st := storage.NewMemStorage()
+    s := NewService(st)
 
-    err := s.UpdateMetric(models.Gauge, "Alloc", "10.5")
+    err := s.UpdateMetric(storage.Gauge, "Alloc", "10.5")
     require.NoError(t, err)
 
-    err = s.UpdateMetric(models.Gauge, "Alloc", "20.5")
+    err = s.UpdateMetric(storage.Gauge, "Alloc", "20.5")
     require.NoError(t, err)
 
-    err = s.UpdateMetric(models.Gauge, "Alloc", "30.5")
+    err = s.UpdateMetric(storage.Gauge, "Alloc", "30.5")
     require.NoError(t, err)
 
-    value, found := storage.GetGauge("Alloc")
+    value, found := st.GetGauge("Alloc")
 
     require.True(t, found)
     assert.Equal(t, float64(30.5), value)
@@ -161,35 +161,35 @@ func TestGetMetric(t *testing.T) {
     }{
         {
             name:       "get counter",
-            metricType: models.Counter,
+            metricType: storage.Counter,
             metricName: "PollCount",
             wantValue:  "100",
             wantErr:    nil,
         },
         {
             name:       "get gauge",
-            metricType: models.Gauge,
+            metricType: storage.Gauge,
             metricName: "Alloc",
             wantValue:  "3.14",
             wantErr:    nil,
         },
         {
             name:       "counter not found",
-            metricType: models.Counter,
+            metricType: storage.Counter,
             metricName: "UnknownCounter",
             wantValue:  "",
             wantErr:    ErrMetricNotFound,
         },
         {
             name:       "gauge not found",
-            metricType: models.Gauge,
+            metricType: storage.Gauge,
             metricName: "UnknownGauge",
             wantValue:  "",
             wantErr:    ErrMetricNotFound,
         },
         {
             name:       "empty metric name",
-            metricType: models.Counter,
+            metricType: storage.Counter,
             metricName: "",
             wantValue:  "",
             wantErr:    ErrEmptyMetricName,
@@ -203,7 +203,7 @@ func TestGetMetric(t *testing.T) {
         },
         {
             name:       "wrong metric type",
-            metricType: models.Gauge,
+            metricType: storage.Gauge,
             metricName: "PollCount",
             wantValue:  "",
             wantErr:    ErrMetricNotFound,
@@ -212,7 +212,7 @@ func TestGetMetric(t *testing.T) {
 
     for _, test := range tests {
         t.Run(test.name, func(t *testing.T) {
-            storage := models.NewMemStorage()
+            storage := storage.NewMemStorage()
 
             storage.AddCounter("PollCount", 100)
             storage.SetGauge("Alloc", 3.14)
@@ -236,7 +236,7 @@ func TestGetMetric(t *testing.T) {
 }
 
 func TestGetAllMetrics(t *testing.T) {
-    storage := models.NewMemStorage()
+    storage := storage.NewMemStorage()
     s := NewService(storage)
 
     storage.AddCounter("PollCount", 100)

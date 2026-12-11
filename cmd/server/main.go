@@ -10,6 +10,7 @@ import (
 	"github.com/Dizekee/metrics-alerting.git/internal/logger"
 	models "github.com/Dizekee/metrics-alerting.git/internal/model"
 	"github.com/Dizekee/metrics-alerting.git/internal/service"
+	"github.com/Dizekee/metrics-alerting.git/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 )
@@ -17,7 +18,7 @@ import (
 func main() {
 	cfg := config.ParseFlags()
 
-	m := models.NewMemStorage()
+	m := storage.NewMemStorage()
 	s := service.NewService(m)
 	h := handler.NewHandler(s)
 

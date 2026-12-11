@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	models "github.com/Dizekee/metrics-alerting.git/internal/model"
 	"github.com/Dizekee/metrics-alerting.git/internal/service"
+	"github.com/Dizekee/metrics-alerting.git/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -110,7 +110,7 @@ func TestUpdateMetric(t *testing.T) {
 
     for _, test := range tests {
         t.Run(test.name, func(t *testing.T) {
-            storage := models.NewMemStorage()
+            storage := storage.NewMemStorage()
             metricService := service.NewService(storage)
             h := NewHandler(metricService)
 

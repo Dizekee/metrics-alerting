@@ -3,7 +3,7 @@ package service
 import (
 	"strconv"
 
-	models "github.com/Dizekee/metrics-alerting.git/internal/model"
+	"github.com/Dizekee/metrics-alerting.git/internal/storage"
 )
 
 type Storage interface {
@@ -28,7 +28,7 @@ func (s *Service) UpdateMetric(metricType string, metricName string, metricValue
     }
 
     switch metricType {
-    case models.Counter:
+    case storage.Counter:
         value, err := strconv.ParseInt(metricValue, 10, 64)
         if err != nil {
             return ErrInvalidMetricValue
@@ -36,7 +36,7 @@ func (s *Service) UpdateMetric(metricType string, metricName string, metricValue
 
         s.storage.AddCounter(metricName, value)
 
-    case models.Gauge:
+    case storage.Gauge:
         value, err := strconv.ParseFloat(metricValue, 64)
         if err != nil {
             return ErrInvalidMetricValue
@@ -57,7 +57,7 @@ func (s *Service) GetMetric(metricType string, metricName string) (string, error
     }
 
     switch metricType {
-    case models.Counter:
+    case storage.Counter:
         value, found := s.storage.GetCounter(metricName)
         if !found {
             return "", ErrMetricNotFound
@@ -65,7 +65,7 @@ func (s *Service) GetMetric(metricType string, metricName string) (string, error
 
         return strconv.FormatInt(value, 10), nil
 
-    case models.Gauge:
+    case storage.Gauge:
         value, found := s.storage.GetGauge(metricName)
         if !found {
             return "", ErrMetricNotFound

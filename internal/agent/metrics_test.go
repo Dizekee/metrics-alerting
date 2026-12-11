@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	models "github.com/Dizekee/metrics-alerting.git/internal/model"
+	"github.com/Dizekee/metrics-alerting.git/internal/storage"
 )
 
 func TestMemStorage_AddCounter(t *testing.T) {
@@ -43,7 +43,7 @@ func TestMemStorage_AddCounter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := models.NewMemStorage()
+			s := storage.NewMemStorage()
 
 			s.AddCounter(tt.metricName, tt.value)
 
@@ -96,7 +96,7 @@ func TestMemStorage_SetGauge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := models.NewMemStorage()
+			s := storage.NewMemStorage()
 
 			s.SetGauge(tt.metricName, tt.value)
 
