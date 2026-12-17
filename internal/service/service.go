@@ -3,6 +3,7 @@ package service
 import (
 	"strconv"
 
+	models "github.com/Dizekee/metrics-alerting.git/internal/model"
 	"github.com/Dizekee/metrics-alerting.git/internal/storage"
 )
 
@@ -22,7 +23,7 @@ func NewService(storage Storage) *Service {
     return &Service{ storage: storage }
 }
 
-func (s *Service) UpdateMetric(metricType string, metricName string, metricValue string,) error {
+func (s *Service) UpdateMetric(metricType string, metricName string, metricValue string) error {
 	if metricName == "" {
         return ErrEmptyMetricName
     }
@@ -43,6 +44,34 @@ func (s *Service) UpdateMetric(metricType string, metricName string, metricValue
         }
 
         s.storage.SetGauge(metricName, value)
+
+    default:
+        return ErrInvalidMetricType
+    }
+
+    return nil
+}
+
+func (s *Service) UpdateMetricJSON(metric models.Metrics) error {
+	if metric.ID == "" {
+        return ErrEmptyMetricName
+    }
+    if metric.MType == "" {
+        return ErrInvalidMetricType
+    }
+
+    switch metric.MType {
+    case storage.Counter:
+        if metric.Delta == nil {
+            return ErrInvalidMetricValue
+        }
+        s.storage.AddCounter(metric.ID, *metric.Delta)
+
+    case storage.Gauge:
+        if metric.Value == nil {
+            return ErrInvalidMetricValue
+        }
+        s.storage.SetGauge(metric.ID, *metric.Value)
 
     default:
         return ErrInvalidMetricType
@@ -76,6 +105,35 @@ func (s *Service) GetMetric(metricType string, metricName string) (string, error
     default:
         return "", ErrInvalidMetricType
     }
+}
+
+func (s *Service) GetMetricJSON(metric *models.Metrics) error {
+    if metric.ID == "" {
+        return ErrEmptyMetricName
+    }
+    if metric.MType == "" {
+        return ErrInvalidMetricType
+    }
+
+    switch metric.MType {
+    case storage.Counter:
+        value, ok := s.storage.GetCounter(metric.ID)
+        if !ok {
+            return ErrMetricNotFound
+        }
+        metric.Delta = &value
+    
+    case storage.Gauge:
+        value, ok := s.storage.GetGauge(metric.ID)
+        if !ok {
+            return ErrMetricNotFound
+        }
+        metric.Value = &value
+
+    default:
+        return ErrInvalidMetricType
+    }
+    return nil
 }
 
 func (s *Service) GetAllMetrics() (map[string]float64, map[string]int64) {

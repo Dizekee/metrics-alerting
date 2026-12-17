@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
+	models "github.com/Dizekee/metrics-alerting.git/internal/model"
 	"github.com/Dizekee/metrics-alerting.git/internal/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -14,6 +17,8 @@ type MetricService interface {
     UpdateMetric(metricType, metricName, metricValue string) error
     GetMetric(metricType, metricName string) (string, error)
     GetAllMetrics() (map[string]float64, map[string]int64)
+	UpdateMetricJSON(metric models.Metrics) error
+	GetMetricJSON(metric *models.Metrics) error
 }
 
 type Handler struct {
@@ -85,6 +90,58 @@ func (h *Handler) GetAllMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, _ = w.Write([]byte("</ul></body></html>"))
+}
+
+func (h *Handler) UpdateMetricJSON(w http.ResponseWriter, r *http.Request) {
+	ct := r.Header.Get("Content-type")
+	if ct != "" && !strings.HasPrefix(ct, "application/json") {
+		http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+	
+	var metric models.Metrics
+	
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&metric); err != nil {
+		http.Error(w, "invalid JSON: " + err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if err := h.service.UpdateMetricJSON(metric); err != nil {
+		writeError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Handler) GetMetricJSON(w http.ResponseWriter, r *http.Request) {
+	ct := r.Header.Get("Content-type")
+	if ct != "" && !strings.HasPrefix(ct, "application/json") {
+		http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+
+	var metric models.Metrics
+
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&metric); err != nil {
+		http.Error(w, "invalid JSON: " + err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if err := h.service.GetMetricJSON(&metric); err != nil {
+		writeError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	enc := json.NewEncoder(w)
+	if err := enc.Encode(metric); err != nil {
+		log.Printf("failed to encode metric response: %v", err)
+	}
 }
 
 func writeError(w http.ResponseWriter, err error) {
