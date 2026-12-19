@@ -27,7 +27,7 @@ func main() {
 	r.Post("/update/{type}/{name}/{value}", h.UpdateMetric)
     r.Post("/update/", h.UpdateMetricJSON)
 	r.Get("/value/{type}/{name}", h.GetMetric)
-    r.Get("/value/", h.GetMetricJSON)
+    r.Post("/value/", h.GetMetricJSON)
 	r.Get("/", h.GetAllMetrics)
 	r.Post("/", webhook)
 
