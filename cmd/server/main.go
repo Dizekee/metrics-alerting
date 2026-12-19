@@ -7,7 +7,7 @@ import (
 
 	"github.com/Dizekee/metrics-alerting.git/internal/config"
 	"github.com/Dizekee/metrics-alerting.git/internal/handler"
-	"github.com/Dizekee/metrics-alerting.git/internal/logger"
+	"github.com/Dizekee/metrics-alerting.git/internal/middleware"
 	models "github.com/Dizekee/metrics-alerting.git/internal/model"
 	"github.com/Dizekee/metrics-alerting.git/internal/service"
 	"github.com/Dizekee/metrics-alerting.git/internal/storage"
@@ -37,31 +37,31 @@ func main() {
 }
 
 func run(r http.Handler, cfg config.ServerConfig) error {
-	if err := logger.Initialize(cfg.LogLevel); err != nil {
+	if err := middleware.Initialize(cfg.LogLevel); err != nil {
 		log.Fatal(err)
 	}
-	logger.Log.Info("Running server", zap.String("address", cfg.RunAddr))
-	return http.ListenAndServe(cfg.RunAddr, logger.RequestLogger(r))
+	middleware.Log.Info("Running server", zap.String("address", cfg.RunAddr))
+	return http.ListenAndServe(cfg.RunAddr, middleware.RequestLogger(middleware.GzipMiddleware(r)))
 }
 
 func webhook(w http.ResponseWriter, r *http.Request) {
     if r.Method != http.MethodPost {
-        logger.Log.Debug("got request with bad method", zap.String("method", r.Method))
+        middleware.Log.Debug("got request with bad method", zap.String("method", r.Method))
         w.WriteHeader(http.StatusMethodNotAllowed)
         return
     }
     
-    logger.Log.Debug("decoding request")
+    middleware.Log.Debug("decoding request")
     var req models.Request
     dec := json.NewDecoder(r.Body)
     if err := dec.Decode(&req); err != nil {
-        logger.Log.Debug("cannot decode request JSON body", zap.Error(err))
+        middleware.Log.Debug("cannot decode request JSON body", zap.Error(err))
         w.WriteHeader(http.StatusInternalServerError)
         return
     }
     
     if req.Request.Type != models.TypeSimpleUtterance {
-        logger.Log.Debug("unsupported request type", zap.String("type", req.Request.Type))
+        middleware.Log.Debug("unsupported request type", zap.String("type", req.Request.Type))
         w.WriteHeader(http.StatusUnprocessableEntity)
         return
     }
@@ -77,8 +77,8 @@ func webhook(w http.ResponseWriter, r *http.Request) {
     
     enc := json.NewEncoder(w)
     if err := enc.Encode(resp); err != nil {
-        logger.Log.Debug("error encoding response", zap.Error(err))
+        middleware.Log.Debug("error encoding response", zap.Error(err))
         return
     }
-    logger.Log.Debug("sending HTTP 200 response")
+    middleware.Log.Debug("sending HTTP 200 response")
 }
