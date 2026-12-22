@@ -1,13 +1,44 @@
 package agent
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
+func readBody(t *testing.T, r *http.Request) []byte {
+	t.Helper()
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		gz, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("gzip reader: %v", err)
+		}
+		defer gz.Close()
+		raw, err = io.ReadAll(gz)
+		if err != nil {
+			t.Fatalf("gzip read: %v", err)
+		}
+	}
+	return raw
+}
+
 func TestSender_post(t *testing.T) {
+	var gotContentType, gotContentEncoding, gotAcceptEncoding string
+	var gotBody []byte
+
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotContentType = r.Header.Get("Content-Type")
+		gotContentEncoding = r.Header.Get("Content-Encoding")
+		gotAcceptEncoding = r.Header.Get("Accept-Encoding")
+		gotBody = readBody(t, r)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer okServer.Close()
@@ -25,55 +56,46 @@ func TestSender_post(t *testing.T) {
 	tests := []struct {
 		name string
 
-		curl    string
-		cclient *http.Client
-
-		url     string
-		wantErr bool
+		url         string
+		contentType string
+		body        []byte
+		wantErr     bool
 	}{
 		{
-			name: "successful request",
-
-			curl:    okServer.URL,
-			cclient: okServer.Client(),
-
-			url:     okServer.URL + "/update/counter/PollCount/1",
-			wantErr: false,
+			name:        "successful request",
+			url:         okServer.URL + "/update/",
+			contentType: "application/json",
+			body:        []byte(`{"id":"PollCount","type":"counter","delta":1}`),
+			wantErr:     false,
 		},
 		{
-			name: "bad request status",
-
-			curl:    badRequestServer.URL,
-			cclient: badRequestServer.Client(),
-
-			url:     badRequestServer.URL + "/update/gauge/Alloc/1.5",
-			wantErr: true,
+			name:        "bad request status",
+			url:         badRequestServer.URL + "/update/",
+			contentType: "application/json",
+			body:        []byte(`{"id":"Alloc","type":"gauge","value":1.5}`),
+			wantErr:     true,
 		},
 		{
-			name: "internal server error status",
-
-			curl:    internalErrorServer.URL,
-			cclient: internalErrorServer.Client(),
-
-			url:     internalErrorServer.URL + "/update/counter/PollCount/1",
-			wantErr: true,
+			name:        "internal server error status",
+			url:         internalErrorServer.URL + "/update/",
+			contentType: "application/json",
+			body:        []byte(`{"id":"PollCount","type":"counter","delta":1}`),
+			wantErr:     true,
 		},
 		{
-			name: "invalid URL",
-
-			curl:    okServer.URL,
-			cclient: okServer.Client(),
-
-			url:     "http://[::1]:namedport/update/counter/PollCount/1",
-			wantErr: true,
+			name:        "invalid URL",
+			url:         "http://[::1]:namedport/update/",
+			contentType: "application/json",
+			body:        []byte(`{}`),
+			wantErr:     true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := NewSender(tt.curl, tt.cclient)
+			s := NewSender(okServer.URL, okServer.Client())
 
-			err := s.post(tt.url)
+			err := s.post(tt.url, tt.contentType, tt.body)
 
 			if err != nil {
 				if !tt.wantErr {
@@ -81,16 +103,43 @@ func TestSender_post(t *testing.T) {
 				}
 				return
 			}
-
 			if tt.wantErr {
 				t.Fatal("post() succeeded unexpectedly")
+			}
+
+			// Проверяем заголовки и тело только для успешного кейса
+			if tt.name == "successful request" {
+				if gotContentType != "application/json" {
+					t.Errorf("Content-Type = %q, want application/json", gotContentType)
+				}
+				if gotContentEncoding != "gzip" {
+					t.Errorf("Content-Encoding = %q, want gzip", gotContentEncoding)
+				}
+				if gotAcceptEncoding != "gzip" {
+					t.Errorf("Accept-Encoding = %q, want gzip", gotAcceptEncoding)
+				}
+				if string(gotBody) != string(tt.body) {
+					t.Errorf("body = %s, want %s", gotBody, tt.body)
+				}
 			}
 		})
 	}
 }
 
 func TestSender_SendCounter(t *testing.T) {
+	var gotID, gotType string
+	var gotDelta *int64
+	var gotValue *float64
+
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := readBody(t, r)
+		var m Metrics
+		if err := json.Unmarshal(body, &m); err != nil {
+			t.Errorf("unmarshal metrics: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		gotID, gotType, gotDelta, gotValue = m.ID, m.MType, m.Delta, m.Value
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer okServer.Close()
@@ -101,48 +150,44 @@ func TestSender_SendCounter(t *testing.T) {
 	defer errorServer.Close()
 
 	tests := []struct {
-		name string
-
-		url    string
-		client *http.Client
-
+		name       string
+		url        string
+		client     *http.Client
 		metricName string
 		value      int64
-
-		wantErr bool
+		wantErr    bool
 	}{
 		{
-			name: "successful counter request",
-
-			url:    okServer.URL,
-			client: okServer.Client(),
-
+			name:       "successful counter request",
+			url:        okServer.URL,
+			client:     okServer.Client(),
 			metricName: "PollCount",
 			value:      42,
-
-			wantErr: false,
+			wantErr:    false,
 		},
 		{
-			name: "server returns internal error",
-
-			url:    errorServer.URL,
-			client: errorServer.Client(),
-
-			metricName: "PollCount",
-			value:      1,
-
-			wantErr: true,
+			name:       "zero value counter",
+			url:        okServer.URL,
+			client:     okServer.Client(),
+			metricName: "ZeroCounter",
+			value:      0,
+			wantErr:    false,
 		},
 		{
-			name: "invalid base URL",
-
-			url:    "http://[::1]:namedport",
-			client: okServer.Client(),
-
+			name:       "server returns internal error",
+			url:        errorServer.URL,
+			client:     errorServer.Client(),
 			metricName: "PollCount",
 			value:      1,
-
-			wantErr: true,
+			wantErr:    true,
+		},
+		{
+			name:       "invalid base URL",
+			url:        "http://[::1]:namedport",
+			client:     okServer.Client(),
+			metricName: "PollCount",
+			value:      1,
+			wantErr:    true,
 		},
 	}
 
@@ -158,16 +203,42 @@ func TestSender_SendCounter(t *testing.T) {
 				}
 				return
 			}
-
 			if tt.wantErr {
 				t.Fatal("SendCounter() succeeded unexpectedly")
+			}
+
+			if tt.url == okServer.URL {
+				if gotID != tt.metricName {
+					t.Errorf("ID = %q, want %q", gotID, tt.metricName)
+				}
+				if gotType != "counter" {
+					t.Errorf("MType = %q, want counter", gotType)
+				}
+				if gotDelta == nil || *gotDelta != tt.value {
+					t.Errorf("Delta = %v, want %d", gotDelta, tt.value)
+				}
+				if gotValue != nil {
+					t.Errorf("Value = %v, want nil (omitempty should drop it)", *gotValue)
+				}
 			}
 		})
 	}
 }
 
 func TestSender_SendGauge(t *testing.T) {
+	var gotID, gotType string
+	var gotDelta *int64
+	var gotValue *float64
+
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := readBody(t, r)
+		var m Metrics
+		if err := json.Unmarshal(body, &m); err != nil {
+			t.Errorf("unmarshal metrics: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		gotID, gotType, gotDelta, gotValue = m.ID, m.MType, m.Delta, m.Value
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer okServer.Close()
@@ -183,70 +254,52 @@ func TestSender_SendGauge(t *testing.T) {
 	defer internalErrorServer.Close()
 
 	tests := []struct {
-		name string
-
-		url    string
-		client *http.Client
-
+		name       string
+		url        string
+		client     *http.Client
 		metricName string
 		value      float64
-
-		wantErr bool
+		wantErr    bool
 	}{
 		{
-			name: "successful gauge request",
-
-			url:    okServer.URL,
-			client: okServer.Client(),
-
+			name:       "successful gauge request",
+			url:        okServer.URL,
+			client:     okServer.Client(),
 			metricName: "Alloc",
 			value:      123.456,
-
-			wantErr: false,
+			wantErr:    false,
 		},
 		{
-			name: "zero value gauge",
-
-			url:    okServer.URL,
-			client: okServer.Client(),
-
+			name:       "zero value gauge",
+			url:        okServer.URL,
+			client:     okServer.Client(),
 			metricName: "GCCPUFraction",
 			value:      0,
-
-			wantErr: false,
+			wantErr:    false,
 		},
 		{
-			name: "bad request status",
-
-			url:    badRequestServer.URL,
-			client: badRequestServer.Client(),
-
+			name:       "bad request status",
+			url:        badRequestServer.URL,
+			client:     badRequestServer.Client(),
 			metricName: "Alloc",
 			value:      1.5,
-
-			wantErr: true,
+			wantErr:    true,
 		},
 		{
-			name: "internal server error status",
-
-			url:    internalErrorServer.URL,
-			client: internalErrorServer.Client(),
-
+			name:       "internal server error status",
+			url:        internalErrorServer.URL,
+			client:     internalErrorServer.Client(),
 			metricName: "Alloc",
 			value:      1.5,
-
-			wantErr: true,
+			wantErr:    true,
 		},
 		{
-			name: "invalid base URL",
-
-			url:    "http://[::1]:namedport",
-			client: okServer.Client(),
-
+			name:       "invalid base URL",
+			url:        "http://[::1]:namedport",
+			client:     okServer.Client(),
 			metricName: "Alloc",
 			value:      1.5,
-
-			wantErr: true,
+			wantErr:    true,
 		},
 	}
 
@@ -262,9 +315,23 @@ func TestSender_SendGauge(t *testing.T) {
 				}
 				return
 			}
-
 			if tt.wantErr {
 				t.Fatal("SendGauge() succeeded unexpectedly")
+			}
+
+			if tt.url == okServer.URL {
+				if gotID != tt.metricName {
+					t.Errorf("ID = %q, want %q", gotID, tt.metricName)
+				}
+				if gotType != "gauge" {
+					t.Errorf("MType = %q, want gauge", gotType)
+				}
+				if gotValue == nil || *gotValue != tt.value {
+					t.Errorf("Value = %v, want %v", gotValue, tt.value)
+				}
+				if gotDelta != nil {
+					t.Errorf("Delta = %v, want nil (omitempty should drop it)", *gotDelta)
+				}
 			}
 		})
 	}
